@@ -2,7 +2,7 @@
   "use strict";
 
   const cfg = window.APP_CONFIG;
-  const { SheetsStore, DemoStore, todayIso } = window.IsTakip;
+  const { SheetsStore, DemoStore, todayIso, defaultTypes } = window.IsTakip;
   const $ = (sel) => document.querySelector(sel);
 
   const state = {
@@ -10,6 +10,7 @@
     me: { name: "" },
     tasks: [],
     units: [],
+    types: [],
     sort: { key: "due", desc: false },
     view: "list",
     editingId: null,
@@ -96,7 +97,9 @@
     return t.due === today && !!dl && dl < nowHm();
   }
 
-  function isVisit(type) { return cfg.visitTypes.includes(type); }
+  function typeInfo(name) { return state.types.find((x) => x.name === name); }
+  function typeNames() { return state.types.map((x) => x.name); }
+  function isVisit(type) { return !!(typeInfo(type) || {}).visit; }
 
   // Okul, yer ve öğrenci sayısı tek satırda
   function visitHtml(t) {
@@ -818,14 +821,14 @@
   function render() {
     fillSelect($("#unitFilter"), state.units, "Tüm ekip");
     fillSelect($("#statusFilter"), cfg.statuses, "Tüm durumlar");
-    fillSelect($("#typeFilter"), cfg.types, "Tüm iş türleri");
+    fillSelect($("#typeFilter"), typeNames(), "Tüm iş türleri");
     if (!state.filtersReady) { state.filtersReady = true; $("#unitFilter").value = ""; }
     if (state.urlFilters) {
       const f = state.urlFilters;
       state.urlFilters = null;
       if (state.units.includes(f.unit)) $("#unitFilter").value = f.unit;
       if (cfg.statuses.includes(f.status)) $("#statusFilter").value = f.status;
-      if (cfg.types.includes(f.type)) $("#typeFilter").value = f.type;
+      if (typeInfo(f.type)) $("#typeFilter").value = f.type;
       $("#search").value = f.q;
       $("#overdueOnly").checked = f.overdue;
       $("#hideDone").checked = f.hideDone;
@@ -848,11 +851,13 @@
       state.loadedAt = Date.now();
       state.tasks = data.tasks;
       state.units = data.units;
+      state.types = data.types || defaultTypes(cfg);
       state.unitInfo = data.unitInfo;
       state.me = data.me;
       state.subs = data.subs || [];
       state.features = state.store.features || {};
       $("#unitsBtn").hidden = !state.features.units;
+      $("#typesBtn").hidden = !data.types; // E-Tablodaki kod eski sürümse düzenleme kapalıdır
       document.querySelectorAll("[data-feature]").forEach((el) => { el.hidden = !state.features[el.dataset.feature]; });
       $("#userName").textContent = state.me.name;
       renderDemoUsers();
@@ -997,7 +1002,7 @@
   // Seçili iş türünün hazır listesinden henüz eklenmemiş olanlar
   function presetItems() {
     const have = (state.editingId ? subsOf(state.editingId) : state.pendingSubs).map((x) => x.title);
-    return (cfg.checklists[$("#taskForm").type.value] || []).filter((title) => !have.includes(title));
+    return ((typeInfo($("#taskForm").type.value) || {}).list || []).filter((title) => !have.includes(title));
   }
 
   async function addPreset() {
@@ -1179,6 +1184,99 @@
     }
   }
 
+  // ---- İş türleri ---------------------------------------------------------------
+
+  function typesError(msg) {
+    $("#typesError").textContent = msg || "";
+    $("#typesError").hidden = !msg;
+  }
+
+  function renderTypes() {
+    $("#typesBody").innerHTML = state.types.map((x) => {
+      const n = state.tasks.filter((t) => t.type === x.name).length;
+      return `<tr class="${state.typeEdit === x.name ? "editing" : ""}" data-type="${esc(x.name)}">
+        <td>${esc(x.name)}</td>
+        <td>${x.visit ? "Okul alanları" : '<span class="muted">—</span>'}${x.list.length ? ` · ${x.list.length} hazır alt iş` : ""}</td>
+        <td class="num">${n}</td>
+        <td class="acts">
+          <button type="button" class="btn small ghost" data-action="type-edit">Düzenle</button>
+          <button type="button" class="btn small ghost danger" data-action="type-delete"${n ? ` disabled title="Bu türde ${n} iş var"` : ""}>Sil</button>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+
+  // name boşsa form yeni tür içindir
+  function fillTypeForm(name) {
+    const x = name ? typeInfo(name) : null;
+    state.typeEdit = x ? x.name : null;
+    $("#typeName").value = x ? x.name : "";
+    $("#typeVisit").checked = !!x && x.visit;
+    $("#typeList").value = x ? x.list.join("\n") : "";
+    $("#typeFormTitle").textContent = x ? `"${x.name}" türünü düzenle` : "Yeni iş türü ekle";
+    $("#typeSubmit").textContent = x ? "Değişiklikleri kaydet" : "Türü ekle";
+    $("#typeCancelEdit").hidden = !x;
+    typesError("");
+    renderTypes();
+  }
+
+  async function submitType(ev) {
+    ev.preventDefault();
+    typesError("");
+    const type = {
+      name: $("#typeName").value.trim(), visit: $("#typeVisit").checked,
+      list: $("#typeList").value.split("\n").map((x) => x.trim()).filter(Boolean)
+    };
+    if (!type.name) { typesError("İş türünün adını yazın."); return; }
+    const oldName = state.typeEdit;
+    const btn = $("#typeSubmit");
+    btn.disabled = true;
+    try {
+      const r = await state.store.saveType(oldName, type);
+      if (oldName) {
+        state.types[state.types.findIndex((x) => x.name === oldName)] = r.type;
+        const filtered = $("#typeFilter").value === oldName;
+        state.tasks.forEach((t) => { if (t.type === oldName) t.type = r.type.name; });
+        fillSelect($("#typeFilter"), typeNames(), "Tüm iş türleri");
+        if (filtered) $("#typeFilter").value = r.type.name;
+      } else state.types.push(r.type);
+      toast(oldName
+        ? (r.renamed ? `İş türü güncellendi, ${r.renamed} iş yeni ada taşındı` : "İş türü güncellendi")
+        : `"${r.type.name}" eklendi`);
+      fillTypeForm("");
+      render();
+    } catch (e) {
+      if (!sessionEnded(e)) typesError(e.message || String(e));
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function onTypesClick(e) {
+    const btn = e.target.closest("button[data-action]");
+    const row = e.target.closest("tr[data-type]");
+    if (!btn || !row) return;
+    const name = row.dataset.type;
+    if (btn.dataset.action === "type-edit") { fillTypeForm(name); $("#typeName").focus(); return; }
+    if (!btn.classList.contains("confirm")) {
+      btn.classList.add("confirm");
+      btn.textContent = "Emin misiniz?";
+      return;
+    }
+    btn.disabled = true;
+    try {
+      await state.store.deleteType(name);
+      state.types = state.types.filter((x) => x.name !== name);
+      toast(`"${name}" silindi`);
+      if (state.typeEdit === name) fillTypeForm(""); else renderTypes();
+      render();
+    } catch (err) {
+      if (sessionEnded(err)) return;
+      renderTypes();
+      typesError(err.message || String(err));
+    }
+  }
+
   // ---- Form -------------------------------------------------------------------
 
   const FORM_FIELDS = ["type", "school", "place", "count", "contact", "title", "unit", "priority", "assigned", "due", "startTime", "endTime", "status", "doneDate", "note", "repeat", "link"];
@@ -1202,12 +1300,13 @@
     state.editingId = task ? task.id : null;
     $("#dialogTitle").textContent = task ? `${task.id} numaralı görev` : "Yeni görev";
     state.autoTitle = "";
-    fillSelect(form.type, cfg.types);
+    // Listede olmayan bir tür (ör. E-Tabloda elle yazılmış) kaydederken kaybolmasın
+    fillSelect(form.type, task && task.type && !typeInfo(task.type) ? [...typeNames(), task.type] : typeNames());
     fillSelect(form.unit, state.units);
     fillSelect(form.priority, cfg.priorities);
     fillSelect(form.status, cfg.statuses);
     const t = task || {
-      title: "", type: $("#typeFilter").value || cfg.types[0],
+      title: "", type: $("#typeFilter").value || typeNames()[0],
       unit: $("#unitFilter").value || state.me.name, priority: "Orta",
       assigned: todayIso(), due: due || "", status: cfg.statuses[0], doneDate: "", note: "", repeat: "", link: ""
     };
@@ -1590,6 +1689,11 @@
     $("#subTitle").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addSubFromDialog(); } });
     $("#subsList").addEventListener("click", onDialogSubsClick);
     $("#unitsBtn").addEventListener("click", openUnits);
+    $("#typesBtn").addEventListener("click", () => { fillTypeForm(""); $("#typesDialog").showModal(); });
+    $("#typesBody").addEventListener("click", onTypesClick);
+    $("#typeForm").addEventListener("submit", submitType);
+    $("#typeCancelEdit").addEventListener("click", () => fillTypeForm(""));
+    $("#typesDialog [data-action=close-types]").addEventListener("click", () => $("#typesDialog").close());
     $("#unitsBody").addEventListener("click", onUnitsClick);
     $("#unitForm").addEventListener("submit", submitUnit);
     $("#unitCancelEdit").addEventListener("click", () => { resetUnitForm(); renderUnits(); });
@@ -1637,12 +1741,12 @@
   function showLock(message) {
     writeSession("");
     Object.assign(state, {
-      store: null, tasks: [], subs: [], units: [], unitInfo: [], history: [], me: { name: "" },
+      store: null, tasks: [], subs: [], units: [], types: [], unitInfo: [], history: [], me: { name: "" },
       todayShown: false, filtersReady: false, dialogBase: null, editingId: null, pendingSubs: [], expanded: new Set()
     });
     document.querySelectorAll("dialog[open]").forEach((d) => d.close());
     for (const id of ["#taskBody", "#boardView", "#upcoming", "#unitProgress", "#stats", "#statusChart", "#heroGreeting", "#heroSummary",
-      "#heroRing", "#unitsBody", "#subsList", "#histList", "#dayView", "#monthView", "#todayBody", "#ganttView", "#userName"]) $(id).innerHTML = "";
+      "#heroRing", "#unitsBody", "#typesBody", "#subsList", "#histList", "#dayView", "#monthView", "#todayBody", "#ganttView", "#userName"]) $(id).innerHTML = "";
     $("#taskForm").reset();
     $("#search").value = "";
     for (const id of ["#todayBtn", "#refreshBtn", "#lockBtn", "#pwBtn"]) $(id).hidden = true;

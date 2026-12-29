@@ -29,7 +29,8 @@ Kullanmaya başladıktan sonra adları sayfadaki **Ekibi yönet** penceresinden 
 
 ## Kim ne yapabilir?
 
-Herkes aynı yetkidedir: görev açar, atar, düzenler, tamamlar ve ekibi yönetir.
+Herkes aynı yetkidedir: görev açar, atar, düzenler, tamamlar, ekibi ve iş türlerini yönetir.
+İş türleri sayfadaki **İş türleri** penceresinden eklenir ve düzenlenir; adı değişen türdeki görevler yeni ada taşınır.
 Her değişiklik, yapan kişinin adıyla görevin geçmişine yazılır. Bir kişinin şifresini sayfada yalnızca kendisi değiştirir;
 unutulursa E-Tablodaki **2. Kişi şifresi belirle** menüsü kullanılır. Bu menüyü E-Tabloyu düzenleyebilen kişiler kullanabilir.
 

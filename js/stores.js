@@ -72,7 +72,7 @@
     async load() {
       const d = await this.post({ action: "load" });
       this.me = d.me;
-      return { me: d.me, tasks: d.tasks, units: d.units, unitInfo: d.unitInfo, subs: d.subs };
+      return { me: d.me, tasks: d.tasks, units: d.units, unitInfo: d.unitInfo, subs: d.subs, types: d.types };
     }
 
     async changePassword(current, next) { this.session = (await this.post({ action: "password", current, next })).session; return this.session; }
@@ -82,6 +82,8 @@
     async addComment(id, text) { return (await this.post({ action: "comment", id, text })).entry; }
     async saveUnit(oldName, unit) { return this.post({ action: "unitSave", oldName: oldName || "", unit }); }
     async deleteUnit(name) { await this.post({ action: "unitDelete", name }); }
+    async saveType(oldName, type) { return this.post({ action: "typeSave", oldName: oldName || "", type }); }
+    async deleteType(name) { await this.post({ action: "typeDelete", name }); }
     async addSub(sub) { return (await this.post({ action: "subAdd", sub })).sub; }
     async updateSub(sub) { await this.post({ action: "subUpdate", sub }); return sub; }
     async deleteSub(id) { await this.post({ action: "subDelete", id }); }
@@ -98,6 +100,11 @@
     const w = d.getDay();
     if (n && (w === 0 || w === 6)) d.setDate(d.getDate() + (n > 0 ? (w === 6 ? 2 : 1) : (w === 6 ? -1 : -2)));
     return isoOf(d);
+  }
+
+  // Ayar dosyasındaki başlangıç türleri
+  function defaultTypes(cfg) {
+    return cfg.types.map((name) => ({ name, visit: cfg.visitTypes.includes(name), list: [...(cfg.checklists[name] || [])] }));
   }
 
   function demoSeed(cfg) {
@@ -138,6 +145,7 @@
     return {
       tasks, subs,
       unitInfo: [A, B, C].map((name) => ({ name, email: "" })),
+      types: defaultTypes(cfg),
       history: [{ at: new Date(Date.now() - 86400000).toISOString(), by: A, id: "T-0001", action: "Yorum", detail: "Okul saati teyit etti, salon ayrıldı." }]
     };
   }
@@ -153,6 +161,7 @@
       if (!this.data) {
         try { this.data = JSON.parse(localStorage.getItem(DEMO_KEY)); } catch (_) {}
         if (!this.data || !this.data.tasks) this.data = demoSeed(this.cfg);
+        if (!this.data.types) this.data.types = defaultTypes(this.cfg);
       }
     }
     persist() { try { localStorage.setItem(DEMO_KEY, JSON.stringify(this.data)); } catch (_) {} }
@@ -175,7 +184,7 @@
       const u = people.find((x) => x.name === this.userName) || people[0];
       this.me = { name: u.name };
       const c = JSON.parse(JSON.stringify(this.data));
-      return { me: this.me, tasks: c.tasks, subs: c.subs, unitInfo: c.unitInfo, units: c.unitInfo.map((x) => x.name) };
+      return { me: this.me, tasks: c.tasks, subs: c.subs, unitInfo: c.unitInfo, types: c.types, units: c.unitInfo.map((x) => x.name) };
     }
 
     async history(id) { return this.data.history.filter((h) => h.id === id || h.id.startsWith(id + ".")).map((h) => ({ ...h })); }
@@ -241,6 +250,28 @@
       this.persist();
     }
 
+    async saveType(oldName, type) {
+      const key = (x) => String(x).toLocaleLowerCase("tr-TR").trim();
+      const list = this.data.types;
+      if (list.some((t) => key(t.name) === key(type.name) && t.name !== oldName)) throw new Error(`"${type.name}" adında bir iş türü zaten var.`);
+      const saved = { name: type.name, visit: !!type.visit, list: [...type.list] };
+      let renamed = 0;
+      if (oldName) {
+        list[list.findIndex((t) => t.name === oldName)] = saved;
+        if (oldName !== saved.name) this.data.tasks.forEach((t) => { if (t.type === oldName) { t.type = saved.name; renamed++; } });
+      } else list.push(saved);
+      this.persist();
+      return { type: { ...saved }, renamed };
+    }
+
+    async deleteType(name) {
+      const n = this.data.tasks.filter((t) => t.type === name).length;
+      if (n) throw new Error(`"${name}" türünde ${n} iş var. Önce bu işlerin türünü değiştirin.`);
+      if (this.data.types.length < 2) throw new Error("En az bir iş türü kalmalı.");
+      this.data.types = this.data.types.filter((t) => t.name !== name);
+      this.persist();
+    }
+
     async addSub(sub) {
       this.taskById(sub.taskId);
       const max = this.data.subs.filter((x) => x.taskId === sub.taskId)
@@ -272,5 +303,5 @@
     }
   }
 
-  window.IsTakip = { SheetsStore, DemoStore, todayIso };
+  window.IsTakip = { SheetsStore, DemoStore, todayIso, defaultTypes };
 })();

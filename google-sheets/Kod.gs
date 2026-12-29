@@ -10,6 +10,7 @@ const SHEET_TASKS = "Görevler";
 const SHEET_UNITS = "Ekip";
 const SHEET_SUBS = "Altİşler";
 const SHEET_LOG = "Geçmiş";
+const SHEET_TYPES = "İşTürleri";
 
 const TZ = "Europe/Istanbul";
 
@@ -66,9 +67,21 @@ const DATE_FIELDS = ["assigned", "due", "doneDate"];
 const STATUSES = ["Atandı", "Devam Ediyor", "Tamamlandı", "İptal"];
 const PRIORITIES = ["Yüksek", "Orta", "Düşük"];
 const REPEATS = ["Haftalık", "Aylık", "Yıllık"];
-// js/config.js içindeki types listesiyle aynı olmalı
-const TYPES = ["Lise karşılama", "Lise ziyareti", "Kampüs turu", "Fuar ve tanıtım günü",
-  "Sosyal medya", "Tasarım ve baskı", "Toplantı", "Diğer"];
+// İş türleri İşTürleri sayfasında durur ve siteden düzenlenir. Bu liste yalnızca ilk kurulumda yazılır.
+const TYPE_COLUMNS = { name: "Tür", visit: "OkulAlanları", list: "HazırListe" };
+const DEFAULT_TYPES = [
+  { name: "Lise karşılama", visit: true, list: ["Okulla tarih, saat ve öğrenci sayısını teyit et", "Salon ve sunum ekipmanını ayır",
+    "Kampüs turu güzergâhını ve rehberi belirle", "Tanıtım materyallerini hazırla",
+    "Okulu girişte karşıla", "Teşekkür mesajı gönder ve geri bildirim al"] },
+  { name: "Lise ziyareti", visit: true, list: ["Okuldan randevu al", "Ulaşımı ayarla", "Sunumu ve broşürleri hazırla", "Ziyaret notlarını gir"] },
+  { name: "Kampüs turu", visit: true, list: ["Katılımcı sayısını teyit et", "Güzergâhı ve rehberi belirle", "Bölümlere haber ver"] },
+  { name: "Fuar ve tanıtım günü", visit: true, list: ["Stant yerini ve saatini teyit et", "Stant malzemelerini hazırla",
+    "Nöbet sırasını belirle", "Aday öğrenci formlarını topla"] },
+  { name: "Sosyal medya", visit: false, list: [] },
+  { name: "Tasarım ve baskı", visit: false, list: [] },
+  { name: "Toplantı", visit: false, list: [] },
+  { name: "Diğer", visit: false, list: [] }
+];
 const ID_PREFIX = "T-";
 const MAX_ROWS = 1000;
 
@@ -121,8 +134,7 @@ function kurulum() {
     SpreadsheetApp.newDataValidation().requireValueInList(PRIORITIES, true).setAllowInvalid(false).build());
   tasks.getRange(2, col("unit"), rows, 1).setDataValidation(
     SpreadsheetApp.newDataValidation().requireValueInRange(units.getRange("B2:B200"), true).setAllowInvalid(true).build());
-  tasks.getRange(2, col("type"), rows, 1).setDataValidation(
-    SpreadsheetApp.newDataValidation().requireValueInList(TYPES, true).setAllowInvalid(true).build());
+  typesSheet_();
   tasks.setColumnWidth(col("title"), 360);
   tasks.setColumnWidth(col("note"), 240);
   tasks.getRange(2, col("repeat"), rows, 1).setDataValidation(
@@ -153,7 +165,7 @@ function kurulum() {
 
   SpreadsheetApp.getUi().alert(
     "Kurulum tamamlandı",
-    "Görevler, Ekip, Altİşler ve Geçmiş sayfaları hazır.\n\n" +
+    "Görevler, Ekip, Altİşler, İşTürleri ve Geçmiş sayfaları hazır.\n\n" +
     "Sonraki adım: Ekip sayfasına üç kişinin adını yazın (e-posta isteğe bağlı), ardından " +
     "İş Takip > 2. Kişi şifresi belirle menüsünden herkese bir şifre belirleyin.",
     SpreadsheetApp.getUi().ButtonSet.OK);
@@ -301,6 +313,8 @@ function doPost(e) {
         case "unitDelete":
           if (body.name === me.name) throw new Error("Kendi kaydınızı silemezsiniz.");
           return { ok: true, deleted: deleteUnit_(body.name, actor) };
+        case "typeSave": return Object.assign({ ok: true }, saveType_(body.oldName, body.type, actor));
+        case "typeDelete": return { ok: true, deleted: deleteType_(body.name, actor) };
         default: throw new Error("Bilinmeyen işlem: " + body.action);
       }
     } finally {
@@ -492,7 +506,7 @@ function readAll_() {
         return o;
       });
   }
-  return { tasks: tasks, units: units, unitInfo: unitInfo.map((u) => ({ name: u.name, email: u.email })), subs: subs };
+  return { tasks: tasks, units: units, unitInfo: unitInfo.map((u) => ({ name: u.name, email: u.email })), subs: subs, types: readTypes_() };
 }
 
 // ---- Ekip ----------------------------------------------------------------
@@ -710,6 +724,85 @@ function shiftByRepeat_(iso, repeat) {
   const n = repeat === "Aylık" ? 1 : repeat === "Yıllık" ? 12 : 0;
   const last = new Date(Date.UTC(p[0], p[1] + n, 0)).getUTCDate();
   return out(new Date(Date.UTC(p[0], p[1] - 1 + n, Math.min(p[2], last))));
+}
+
+// ---- İş türleri ------------------------------------------------------------------
+
+// Sayfa yoksa oluşturup varsayılan türleri yazar; Görevler sayfasındaki açılır liste buradan beslenir.
+function typesSheet_() {
+  const headers = Object.values(TYPE_COLUMNS);
+  const sheet = ensureSheet_(SHEET_TYPES, headers);
+  if (sheet.getLastRow() < 2) {
+    sheet.getRange(2, 1, DEFAULT_TYPES.length, headers.length).setValues(DEFAULT_TYPES.map(typeCells_));
+    sheet.setColumnWidth(1, 200);
+    sheet.setColumnWidth(3, 420);
+    const tasks = tasksSheet_();
+    tasks.getRange(2, headerMap_(tasks).type + 1, MAX_ROWS - 1, 1).setDataValidation(
+      SpreadsheetApp.newDataValidation().requireValueInRange(sheet.getRange("A2:A200"), true).setAllowInvalid(true).build());
+  }
+  return sheet;
+}
+
+function typeMap_(sheet) { return columnsMap_(sheet, TYPE_COLUMNS, ["name", "visit", "list"]); }
+function typeCells_(t) { return [safeText_(t.name), t.visit ? "Evet" : "", safeText_(t.list.join("\n"))]; }
+
+function readTypes_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_TYPES);
+  if (!sheet || sheet.getLastRow() < 2) return DEFAULT_TYPES;
+  const map = typeMap_(sheet);
+  return sheet.getDataRange().getValues().slice(1)
+    .map((r) => ({
+      name: String(r[map.name]).trim(),
+      visit: r[map.visit] === true || normalize_(r[map.visit]) === "evet",
+      list: String(r[map.list]).split("\n").map((x) => x.trim()).filter(Boolean)
+    }))
+    .filter((t) => t.name);
+}
+
+function saveType_(oldName, type, actor) {
+  type = type || {};
+  const saved = {
+    name: String(type.name || "").trim().slice(0, 60),
+    visit: type.visit === true,
+    list: (Array.isArray(type.list) ? type.list : []).map((x) => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 50)
+  };
+  if (!saved.name) throw new Error("İş türünün adı boş olamaz.");
+  const sheet = typesSheet_();
+  const map = typeMap_(sheet);
+  const own = oldName ? findUnitRow_(sheet, map, oldName) : -1;
+  if (oldName && own < 0) throw new Error("\"" + oldName + "\" bulunamadı. Başka biri değiştirmiş olabilir, sayfayı yenileyin.");
+  const clash = findUnitRow_(sheet, map, saved.name);
+  if (clash > 0 && clash !== own) throw new Error("\"" + saved.name + "\" adında bir iş türü zaten var.");
+
+  const row = own > 0 ? own : lastUsedRow_(sheet.getDataRange().getValues(), (r) => !String(r[map.name] || "").trim()) + 1;
+  const cells = typeCells_(saved);
+  Object.keys(TYPE_COLUMNS).forEach((f, i) => sheet.getRange(row, map[f] + 1).setValue(cells[i]));
+
+  // Ad değiştiyse bu türdeki görevler de yeni ada taşınır
+  let renamed = 0;
+  if (oldName && oldName !== saved.name) {
+    const ts = tasksSheet_();
+    const tm = headerMap_(ts);
+    ts.getDataRange().getValues().forEach((r, i) => {
+      if (i > 0 && String(r[tm.type]) === oldName) { ts.getRange(i + 1, tm.type + 1).setValue(safeText_(saved.name)); renamed++; }
+    });
+  }
+  log_(actor, "", oldName ? "İş türü güncellendi" : "İş türü eklendi", oldName && oldName !== saved.name ? oldName + " → " + saved.name : saved.name);
+  return { type: saved, renamed: renamed };
+}
+
+function deleteType_(name, actor) {
+  const ts = tasksSheet_();
+  const tm = headerMap_(ts);
+  const n = ts.getDataRange().getValues().slice(1).filter((r) => !isEmptyRow_(r, tm) && String(r[tm.type]) === name).length;
+  if (n > 0) throw new Error("\"" + name + "\" türünde " + n + " iş var. Önce bu işlerin türünü değiştirin.");
+  const sheet = typesSheet_();
+  const row = findUnitRow_(sheet, typeMap_(sheet), name);
+  if (row < 0) throw new Error("\"" + name + "\" bulunamadı.");
+  if (readTypes_().length < 2) throw new Error("En az bir iş türü kalmalı.");
+  sheet.deleteRow(row);
+  log_(actor, "", "İş türü silindi", name);
+  return name;
 }
 
 // ---- Küçük yardımcılar -----------------------------------------------------------
