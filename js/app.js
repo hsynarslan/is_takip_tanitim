@@ -268,7 +268,7 @@
     if ([...sel.options].some((o) => o.value === current)) sel.value = current;
   }
 
-  function setFilters({ unit = "", status = "", overdue = false, hideDone = false } = {}) {
+  function setFilters({ unit = "", status = "", overdue = false, hideDone = true } = {}) {
     $("#unitFilter").value = unit;
     $("#statusFilter").value = status;
     $("#typeFilter").value = "";
@@ -327,14 +327,14 @@
     const soon = open.filter((t) => t.due && !isLate(t) && daysBetween(today, t.due) <= 7).length;
     const high = open.filter((t) => t.priority === "Yüksek").length;
 
-    const f = { status: $("#statusFilter").value, overdue: $("#overdueOnly").checked, hide: $("#hideDone").checked };
+    const f = { status: $("#statusFilter").value, overdue: $("#overdueOnly").checked };
     const cards = [
       { k: "total", cls: "s-total", label: "Toplam iş", value: active.length,
         hint: `${state.units.length} kişiye dağıtıldı`, active: false },
       { k: "done", cls: "s-done", label: "Tamamlanan", value: done,
         hint: `Tamamlanma oranı %${pct(done, active.length)}`, active: f.status === "Tamamlandı" },
       { k: "open", cls: "s-open", label: "Açık", value: open.length,
-        hint: high ? `${high} tanesi yüksek öncelikli` : `${soon} tanesi 7 gün içinde`, active: f.hide && !f.overdue },
+        hint: high ? `${high} tanesi yüksek öncelikli` : `${soon} tanesi 7 gün içinde`, active: false },
       { k: "late", cls: "s-late", label: "Geciken", value: lateList.length,
         hint: lateList.length ? `En uzun gecikme ${maxLate} gün` : "Günü geçen iş yok", active: f.overdue }
     ];
@@ -444,7 +444,7 @@
       .filter((t) => !status || t.status === status)
       .filter((t) => !type || t.type === type)
       .filter((t) => !overdueOnly || isLate(t))
-      .filter((t) => !hideDone || !t.done)
+      .filter((t) => !hideDone || !t.done || status === "Tamamlandı") // durum açıkça seçildiyse tamamlananlar görünür
       .filter((t) => !q || [t.id, t.title, t.note, t.unit, t.type, t.school, t.place, t.contact].join(" ").toLocaleLowerCase("tr-TR").includes(q))
       .sort((a, b) => {
         let va = a[key] ?? "", vb = b[key] ?? "";
@@ -515,7 +515,7 @@
               </select>
             </label>
           </article>`;
-        }).join("") || `<div class="col-empty">Buraya sürükleyin</div>`}
+        }).join("") || `<div class="col-empty">${s === "Tamamlandı" && $("#hideDone").checked ? "Tamamlananlar gizli" : "Buraya sürükleyin"}</div>`}
       </section>`;
     }).join("");
   }
@@ -781,7 +781,7 @@
     const p = new URLSearchParams(location.search);
     return {
       unit: p.get("kisi") || "", status: p.get("durum") || "", q: p.get("ara") || "", type: p.get("tur") || "",
-      overdue: p.get("geciken") === "1", hideDone: p.get("gizle") === "1", view: p.get("gorunum") || ""
+      overdue: p.get("geciken") === "1", hideDone: p.get("gizle") !== "0", view: p.get("gorunum") || ""
     };
   }
 
@@ -793,7 +793,7 @@
     set("durum", $("#statusFilter").value);
     set("ara", $("#search").value.trim());
     set("geciken", $("#overdueOnly").checked ? "1" : "");
-    set("gizle", $("#hideDone").checked ? "1" : "");
+    set("gizle", $("#hideDone").checked ? "" : "0"); // tamamlananlar baştan gizlidir
     set("gorunum", state.view !== "list" ? { board: "pano", gantt: "zaman", day: "gun", month: "takvim" }[state.view] : "");
     const qs = p.toString();
     const url = location.pathname + (qs ? "?" + qs : "") + location.hash;
@@ -809,7 +809,8 @@
 
   function renderFiltered() {
     const rows = filteredTasks();
-    $("#resultCount").textContent = `${rows.length} / ${state.tasks.length} görev`;
+    const hidden = $("#hideDone").checked && $("#statusFilter").value !== "Tamamlandı" ? state.tasks.filter((t) => t.done).length : 0;
+    $("#resultCount").textContent = `${rows.length} / ${state.tasks.length} görev` + (hidden ? ` · ${hidden} tamamlanan gizli` : "");
     $("#listView").hidden = state.view !== "list";
     $("#boardView").hidden = state.view !== "board";
     $("#ganttView").hidden = state.view !== "gantt";
@@ -1589,9 +1590,10 @@
       const card = e.target.closest("[data-stat]");
       if (!card) return;
       const k = card.dataset.stat;
-      if (card.classList.contains("active") || k === "total") return setFilters();
+      if (k === "total") return setFilters({ hideDone: false });
+      if (card.classList.contains("active")) return setFilters();
       if (k === "done") setFilters({ status: "Tamamlandı" });
-      if (k === "open") setFilters({ hideDone: true });
+      if (k === "open") setFilters();
       if (k === "late") setFilters({ overdue: true });
     });
 
@@ -1828,6 +1830,7 @@
       "#heroRing", "#unitsBody", "#typesBody", "#subsList", "#histList", "#dayView", "#monthView", "#todayBody", "#ganttView", "#userName"]) $(id).innerHTML = "";
     $("#taskForm").reset();
     $("#search").value = "";
+    $("#hideDone").checked = true;
     for (const id of ["#todayBtn", "#refreshBtn", "#lockBtn", "#pwBtn", "#mailBtn"]) $(id).hidden = true;
     $("#lockPw").value = "";
     formError("#lockError", message);
@@ -1965,8 +1968,9 @@
     setBadge("Örnek veriler", "demo");
     $("#demoBanner").hidden = false;
     $("#refreshBtn").hidden = true;
+    const fromLink = !!state.urlFilters; // bağlantıyla gelen süzgeçler korunur
     await load();
-    setFilters();
+    if (!fromLink) setFilters();
   }
 
   function renderDemoUsers() {
