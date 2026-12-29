@@ -286,7 +286,16 @@ function doGet() {
 function doPost(e) {
   return respond_(() => {
     const body = JSON.parse(e.postData.contents);
-    if (body.action === "login") return { ok: true, session: login_(body.user, body.password) };
+    if (body.action === "login") {
+      // Girişler sırayla işlenir; aynı anda gönderilen denemeler hatalı deneme sınırını aşamaz
+      const loginLock = LockService.getScriptLock();
+      loginLock.waitLock(20000);
+      try {
+        return { ok: true, session: login_(body.user, body.password) };
+      } finally {
+        loginLock.releaseLock();
+      }
+    }
     if (body.action === "logout") {
       CacheService.getScriptCache().remove("s_" + String(body.session || "").slice(0, 64));
       return { ok: true };

@@ -582,7 +582,7 @@
         (t.done ? `<br>Bitti: ${fmtDate(t.doneDate) || "—"}` : "") + (dueInfo(t) ? `<br>${dueInfo(t).text}` : "");
       const overHtml = over ? `<span class="g-over" style="left:${left + w + 2}px;width:${Math.max(daysBetween(end, over) * day - 2, 3)}px"></span>` : "";
       const subs = state.features.subtasks ? subsOf(t.id).filter((s) => s.due && s.due >= min && s.due <= max) : [];
-      const subHtml = subs.map((s) => `<span class="g-sub${s.done ? " done" : ""}" style="left:${x(s.due) + day / 2 - 5}px" data-tip="${esc(`<b>${s.id}</b> ${s.title}<br>${fmtDate(s.due)}${s.done ? " · bitti" : ""}`)}"></span>`).join("");
+      const subHtml = subs.map((s) => `<span class="g-sub${s.done ? " done" : ""}" style="left:${x(s.due) + day / 2 - 5}px" data-tip="${esc(`<b>${esc(s.id)}</b> ${esc(s.title)}<br>${fmtDate(s.due)}${s.done ? " · bitti" : ""}`)}"></span>`).join("");
       return `<div class="g-row${t.done ? " is-done" : ""}" data-id="${esc(t.id)}">
         <div class="g-label">${avatar(t.unit, true)}<span class="g-title">${esc(t.title)}</span></div>
         <div class="g-track"><span class="g-bar ${b}" style="left:${left}px;width:${w}px" data-tip="${esc(tip)}"></span>${overHtml}${subHtml}</div>
@@ -1449,12 +1449,23 @@
 
   // ---- Olaylar ----------------------------------------------------------------
 
+  // İpucunda yalnızca <b>, <span> ve <br> kalır; öznitelikler ve diğer etiketler atılır, betik çalışmaz
+  function setTip(tip, html) {
+    const copy = (from, to) => from.childNodes.forEach((n) => {
+      if (n.nodeType === 3) to.append(n.data);
+      else if (["B", "SPAN", "BR"].includes(n.nodeName)) { const c = document.createElement(n.nodeName); copy(n, c); to.append(c); }
+      else if (n.nodeType === 1) copy(n, to);
+    });
+    tip.textContent = "";
+    copy(new DOMParser().parseFromString(html, "text/html").body, tip);
+  }
+
   function bindTooltip() {
     const tip = $("#tooltip");
     document.addEventListener("mouseover", (e) => {
       const el = e.target.closest("[data-tip]");
       if (!el) { tip.hidden = true; return; }
-      tip.innerHTML = el.dataset.tip;
+      setTip(tip, el.dataset.tip);
       tip.hidden = false;
     });
     document.addEventListener("mousemove", (e) => {
