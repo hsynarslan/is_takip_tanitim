@@ -1,0 +1,40 @@
+# Tanıtım İş Takip: kurulum
+
+Yaklaşık 15 dakika sürer ve bir kez yapılır. Veriler Gmail hesabınızdaki bir Google E-Tabloda durur; E-Tablo yalnızca veritabanıdır, e-posta ya da takvim işlevi yoktur. Bilgisayardan yapın.
+Kişisel bir Gmail hesabı önerilir; kurum hesaplarında yönetici "Herkes" erişimini kapatmış olabilir.
+Eski İş Takip tablonuzu kullanmayın, yeni bir E-Tablo açın.
+
+## 1. E-Tabloyu hazırlayın
+1. https://sheets.google.com adresinde boş bir e-tablo açın, adını **Tanıtım İş Takip** yapın.
+2. **Uzantılar → Apps Script** yolunu izleyin. Açılan koddaki her şeyi silin, `google-sheets/Kod.gs` dosyasının
+   tamamını yapıştırın ve kaydedin.
+3. E-Tabloyu yenileyin (F5). **İş Takip → 1. Kurulumu yap** menüsüne tıklayın.
+4. İzin ekranında **Gelişmiş → projeye git → İzin ver** deyin. Uyarı, kodu kendiniz eklediğiniz için çıkar.
+5. **1. Kurulumu yap** menüsüne bir kez daha tıklayın.
+
+## 2. Kişileri ve şifreleri girin
+1. **Ekip** sayfasında üç kişinin adını yazın; e-posta isteğe bağlıdır, yazılırsa onunla da giriş yapılabilir. Kod sütununa dokunmayın.
+2. **İş Takip → 2. Kişi şifresi belirle** menüsünden her kişiye en az 8 karakterlik bir şifre verin.
+   Herkes ilk girişten sonra şifresini sayfadaki **Şifre değiştir** düğmesiyle değiştirebilir.
+
+Kullanmaya başladıktan sonra adları sayfadaki **Ekibi yönet** penceresinden değiştirin; böylece o kişinin görevleri de yeni ada taşınır.
+
+## 3. Web uygulaması olarak dağıtın
+1. Apps Script sekmesinde **Dağıt → Yeni dağıtım → Web uygulaması** seçin.
+2. **Şu kullanıcı olarak yürüt: Ben**, **Erişimi olanlar: Herkes** yapın ve **Dağıt** deyin.
+3. `https://script.google.com/macros/s/…/exec` biçimindeki adresi kopyalayın.
+4. Adresi `js/config.js` dosyasındaki `sheetsUrl: ""` satırında tırnakların arasına yazın.
+
+"Herkes" ayarı tabloyu herkese açmaz. Her istek kişisel girişle alınan geçici bir oturum ister.
+
+## Kim ne yapabilir?
+
+Herkes aynı yetkidedir: görev açar, atar, düzenler, tamamlar ve ekibi yönetir.
+Her değişiklik, yapan kişinin adıyla görevin geçmişine yazılır. Bir kişinin şifresini sayfada yalnızca kendisi değiştirir;
+unutulursa E-Tablodaki **2. Kişi şifresi belirle** menüsü kullanılır. Bu menüyü E-Tabloyu düzenleyebilen kişiler kullanabilir.
+
+İrtibat alanına kişi adı ve telefonu yazıyorsanız bunlar kişisel veridir. Kurumunuzun KVKK kurallarına uyun ve işi biten kayıtları temizleyin.
+
+## Kodu güncellerken
+Yeni `Kod.gs` dosyasını yapıştırdıktan sonra **Dağıt → Dağıtımları yönet → kalem → Yeni sürüm → Dağıt** yolunu izleyin.
+"Yeni dağıtım" adresi değiştirir.

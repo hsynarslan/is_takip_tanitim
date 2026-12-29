@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tanıtım iş takibi</title>
+  <meta name="claude:search" content="Bir tanıtım ve pazarlama ekibinin iş takip uygulaması. Ekip üyeleri görev açar, birbirine atar ve durumu günceller. Lise karşılama, ziyaret ve fuar işleri; liste, takvim, gün, pano ve zaman çizelgesi görünümleri. Koyu lacivert üst bantlı görev panosu, task tracker.">
+  <meta name="theme-color" content="#0e2a3f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Tanıtım İş Takip">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="topbar">
+        <div class="brand">
+          <span class="logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <div>
+            <h1>Tanıtım İş Takip</h1>
+            <p class="sub">Yaşar Üniversitesi Tanıtım Pazarlama Birimi</p>
+          </div>
+        </div>
+        <div class="top-actions">
+          <span id="modeBadge" class="badge"></span>
+          <span id="userName" class="user"></span>
+          <button id="todayBtn" class="btn on-hero" hidden title="Bugünün ve gecikenlerin listesi">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            Bugün
+          </button>
+          <button id="refreshBtn" class="btn on-hero" title="Verileri yeniden yükle">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Yenile
+          </button>
+          <button id="pwBtn" class="btn on-hero" hidden>Şifre değiştir</button>
+          <button id="lockBtn" class="btn on-hero" hidden title="Oturumu kapat">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            Çıkış
+          </button>
+        </div>
+      </div>
+
+      <div class="hero-body" id="heroBody" hidden>
+        <div class="hero-text">
+          <p class="hero-date" id="heroDate"></p>
+          <h2 class="hero-title" id="heroGreeting"></h2>
+          <p class="hero-summary" id="heroSummary"></p>
+        </div>
+        <div class="hero-ring" id="heroRing"></div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="lockView" class="lock" hidden>
+      <div class="lock-card">
+        <span class="lock-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="26" height="26"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </span>
+        <h2>Giriş yapın</h2>
+        <p class="lock-text">Adınızı ya da e-postanızı ve size verilen şifreyi yazın.</p>
+        <form id="lockForm">
+          <div class="settings-fields">
+            <label>Ad soyad ya da e-posta
+              <input id="lockUser" type="text" autocomplete="username" required>
+            </label>
+            <label>Şifre
+              <input id="lockPw" type="password" autocomplete="current-password" required>
+            </label>
+          </div>
+          <p id="lockError" class="form-error" role="alert" hidden></p>
+          <button type="submit" class="btn primary block" id="lockSubmit">Giriş yap</button>
+        </form>
+        <div class="lock-links"><span class="lock-hint">Şifrenizi unuttuysanız E-Tablodaki <b>İş Takip → 2. Kişi şifresi belirle</b> menüsünden yenisi belirlenebilir.</span></div>
+      </div>
+    </section>
+
+    <section id="appView" hidden>
+      <p class="print-only print-head">Tanıtım iş takibi raporu · <span id="printDate"></span></p>
+      <div id="demoBanner" class="demo-banner" hidden>
+        <div>
+          <b>Örnek verilerle deniyorsunuz.</b>
+          <span>Kayıtlar yalnızca bu tarayıcıda durur. Hangi ekip üyesi olarak denediğinizi sağdan seçin.</span>
+        </div>
+        <div class="demo-tools">
+          <label for="demoUser">Şu kişi olarak dene</label>
+          <select id="demoUser"></select>
+          <button type="button" class="btn small" id="demoReset">Örnekleri sıfırla</button>
+        </div>
+      </div>
+      <div class="stats" id="stats"></div>
+
+      <div class="insights">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Ekip durumu</h2>
+            <button id="unitsBtn" class="btn small" hidden>Ekibi yönet</button>
+          </div>
+          <div id="unitProgress" class="unit-progress"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Durum dağılımı</h2>
+          </div>
+          <div id="statusChart" class="status-chart"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Yaklaşan işler</h2>
+            <span class="panel-note">Gecikenler ve önümüzdeki 7 gün</span>
+          </div>
+          <ol id="upcoming" class="upcoming"></ol>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head toolbar">
+          <div class="toolbar-left">
+            <h2>Görevler</h2>
+            <div class="seg" role="tablist" aria-label="Görünüm">
+              <button id="viewList" class="seg-btn active" data-view="list" role="tab">Liste</button>
+              <button id="viewMonth" class="seg-btn" data-view="month" role="tab">Takvim</button>
+              <button id="viewDay" class="seg-btn" data-view="day" role="tab">Gün</button>
+              <button id="viewBoard" class="seg-btn" data-view="board" role="tab">Pano</button>
+              <button id="viewGantt" class="seg-btn" data-view="gantt" role="tab">Zaman</button>
+            </div>
+          </div>
+          <div class="toolbar-right">
+            <details class="menu" id="exportMenu">
+              <summary class="btn">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Rapor
+              </summary>
+              <div class="menu-list" role="menu">
+                <button type="button" role="menuitem" data-export="print">Yazdır / PDF olarak kaydet</button>
+                <button type="button" role="menuitem" data-export="csv">Listeyi CSV (Excel) indir</button>
+                <button type="button" role="menuitem" data-export="link">Bu görünümün bağlantısını kopyala</button>
+              </div>
+            </details>
+            <button id="newBtn" class="btn primary">
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+              Yeni görev
+            </button>
+          </div>
+        </div>
+        <div class="filters">
+          <input id="search" type="search" placeholder="Ara: görev, okul, not…" aria-label="Ara">
+          <select id="unitFilter" aria-label="Görevli"></select>
+          <select id="typeFilter" aria-label="İş türü"></select>
+          <select id="statusFilter" aria-label="Durum"></select>
+          <label class="chip-toggle"><input id="overdueOnly" type="checkbox"> Sadece gecikenler</label>
+          <label class="chip-toggle"><input id="hideDone" type="checkbox"> Tamamlananları gizle</label>
+          <span id="resultCount" class="result-count"></span>
+        </div>
+
+        <div id="listView" class="table-wrap">
+          <table class="tasks">
+            <thead>
+              <tr>
+                <th class="c-done">Bitti</th>
+                <th data-sort="id">No</th>
+                <th data-sort="title">Görev</th>
+                <th data-sort="unit">Görevli</th>
+                <th data-sort="priority">Öncelik</th>
+                <th data-sort="due">Tarih</th>
+                <th data-sort="status">Durum</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="taskBody"></tbody>
+          </table>
+        </div>
+
+        <div id="boardView" class="board" hidden></div>
+        <div id="ganttView" class="gantt" hidden></div>
+        <div id="monthView" class="monthview" hidden></div>
+        <div id="dayView" class="dayview" hidden></div>
+        <p id="noRows" class="no-rows" hidden>Filtreye uyan görev yok.</p>
+      </div>
+    </section>
+
+    <section id="loading" class="empty-state">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Yükleniyor…</p>
+    </section>
+  </main>
+
+  <dialog id="taskDialog">
+    <form id="taskForm" method="dialog">
+      <h2 id="dialogTitle">Yeni görev</h2>
+      <div class="grid">
+        <label>İş türü
+          <select name="type"></select>
+        </label>
+        <label>Görevli
+          <select name="unit" required></select>
+        </label>
+        <label class="full" data-visit>Okul ya da kurum
+          <input name="school" type="text" maxlength="120" placeholder="Gelecek lisenin adı">
+        </label>
+        <label class="full">Görev tanımı
+          <textarea name="title" rows="2" required></textarea>
+        </label>
+        <label>Öncelik
+          <select name="priority"></select>
+        </label>
+        <label>Atama tarihi
+          <input name="assigned" type="date">
+        </label>
+        <label>Tarih (son gün)
+          <input name="due" type="date">
+        </label>
+        <label data-feature="times">Başlangıç saati
+          <input name="startTime" type="time" step="300">
+        </label>
+        <label data-feature="times">Bitiş saati
+          <input name="endTime" type="time" step="300">
+        </label>
+        <label data-visit>Yer
+          <input name="place" type="text" maxlength="120" placeholder="Karşılama noktası, salon">
+        </label>
+        <label data-visit>Öğrenci sayısı
+          <input name="count" type="number" min="0" step="1" inputmode="numeric">
+        </label>
+        <label data-visit>Okuldan irtibat kişisi
+          <input name="contact" type="text" maxlength="160" placeholder="Ad ve telefon">
+        </label>
+        <label>Durum
+          <select name="status"></select>
+        </label>
+        <label>Tamamlanma tarihi
+          <input name="doneDate" type="date">
+        </label>
+        <label class="full">Not
+          <textarea name="note" rows="2"></textarea>
+        </label>
+        <label data-feature="repeat">Tekrar
+          <select name="repeat">
+            <option value="">Tekrar etmez</option>
+            <option>Haftalık</option>
+            <option>Aylık</option>
+            <option>Yıllık</option>
+          </select>
+        </label>
+        <label data-feature="link">Bağlantı (dosya, Drive klasörü…)
+          <input name="link" type="url" placeholder="https://…" inputmode="url">
+        </label>
+      </div>
+      <p class="form-help repeat-help" data-feature="repeat">Tekrar eden bir görev tamamlandığında bir sonraki dönemin görevi kendiliğinden oluşturulur.</p>
+      <section id="subsSection" class="subs-edit" hidden>
+        <div class="subs-head">
+          <h3>Alt işler</h3>
+          <span id="subsCount" class="subs-count"></span>
+          <button type="button" id="presetBtn" class="btn small" hidden>Hazır listeyi ekle</button>
+        </div>
+        <ul id="subsList" class="sub-list"></ul>
+        <div class="sub-add-row">
+          <input id="subTitle" type="text" placeholder="Yeni alt iş" aria-label="Yeni alt iş">
+          <input id="subDue" type="date" aria-label="Alt işin son günü">
+          <button type="button" id="subAddBtn" class="btn small">Ekle</button>
+        </div>
+      </section>
+      <section id="histSection" class="hist" hidden>
+        <div class="subs-head">
+          <h3>Yorumlar ve geçmiş</h3>
+          <span id="histCount" class="subs-count"></span>
+        </div>
+        <div class="sub-add-row">
+          <input id="commentInput" type="text" placeholder="Yorum yazın…" aria-label="Yorum" maxlength="2000">
+          <button type="button" id="commentBtn" class="btn small">Gönder</button>
+        </div>
+        <ol id="histList" class="hist-list"></ol>
+      </section>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" data-action="cancel">Vazgeç</button>
+        <button type="submit" class="btn primary">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pwDialog">
+    <form id="pwForm" method="dialog">
+      <h2>Şifre değiştir</h2>
+      <div class="settings-fields">
+        <label>Mevcut şifre
+          <input id="pwCur" type="password" autocomplete="current-password" required>
+        </label>
+        <label>Yeni şifre (en az 8 karakter)
+          <input id="pwNew" type="password" autocomplete="new-password" minlength="8" required>
+        </label>
+        <label>Yeni şifre (tekrar)
+          <input id="pwNew2" type="password" autocomplete="new-password" required>
+        </label>
+      </div>
+      <p id="pwError" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" id="pwCancel">Vazgeç</button>
+        <button type="submit" class="btn primary">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="todayDialog" class="today-dialog" aria-labelledby="todayTitle">
+    <div class="dlg">
+      <div class="today-head">
+        <div>
+          <p class="today-date" id="todayDate"></p>
+          <h2 id="todayTitle">Bugün yapılacaklar</h2>
+        </div>
+        <button type="button" class="icon-x" data-action="close-today" aria-label="Kapat">×</button>
+      </div>
+      <p id="todaySummary" class="today-summary"></p>
+      <div id="todayBody" class="today-body"></div>
+      <div class="dialog-actions">
+        <label class="chip-toggle"><input id="todayMute" type="checkbox"> Bugün bir daha gösterme</label>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-action="today-day">Gün görünümü</button>
+        <button type="button" class="btn primary" data-action="close-today">Tamam</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="unitsDialog">
+    <div class="dlg">
+      <h2>Ekip</h2>
+      <div class="units-wrap">
+        <table class="units-table">
+          <thead><tr><th>Ad soyad</th><th>E-posta</th><th class="num">İş</th><th></th></tr></thead>
+          <tbody id="unitsBody"></tbody>
+        </table>
+      </div>
+      <form id="unitForm" class="unit-form">
+        <h3 id="unitFormTitle">Yeni kişi ekle</h3>
+        <div class="grid">
+          <label>Ad soyad
+            <input id="unitName" type="text" maxlength="60" required>
+          </label>
+          <label>E-posta
+            <input id="unitEmail" type="email">
+          </label>
+          <label id="unitPwRow"><span id="unitPwLabel">Şifre (en az 8 karakter)</span>
+            <input id="unitPw" type="password" minlength="8" autocomplete="new-password">
+          </label>
+        </div>
+        <p id="unitsError" class="form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" class="btn ghost" id="unitCancelEdit" hidden>Düzenlemeyi bırak</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn ghost" data-action="close-units">Kapat</button>
+          <button type="submit" class="btn primary" id="unitSubmit">Kişiyi ekle</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" popover="manual"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/stores.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
