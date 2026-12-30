@@ -1000,3 +1000,36 @@ dialog input:disabled, dialog select:disabled, dialog textarea:disabled { backgr
   .m-none { display: block; }
 }
 @media print { .monthview { display: none !important; } }
+
+/* ---- Dönem raporu ---------------------------------------------------------------------- */
+.rep-dialog { width: min(860px, calc(100vw - 24px)); max-width: none; }
+.rep-range { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.rep-range label { min-width: 0; }
+.rep-range input, .rep-range select { width: 100%; min-width: 0; }
+.rep-sum { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.rep-sum > div { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; display: grid; }
+.rep-sum span { font-size: 12px; color: var(--muted); }
+.rep-sum b { font-size: 22px; font-variant-numeric: tabular-nums; }
+#repBody h3, .rep-print h3 { margin: 18px 0 6px; font-size: 14px; }
+.rep-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+.rep-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rep-table th, .rep-table td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+.rep-table tr:last-child td { border-bottom: 0; }
+.rep-table th { font-size: 12px; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
+.rep-table td.num { font-variant-numeric: tabular-nums; }
+.rep-print { display: none; }
+@media (max-width: 720px) {
+  .rep-range { grid-template-columns: 1fr 1fr; }
+  .rep-range label:first-child { grid-column: 1 / -1; }
+  .rep-sum { grid-template-columns: repeat(3, 1fr); }
+}
+@media print {
+  body.printing-period > *:not(.rep-print) { display: none !important; }
+  body.printing-period .rep-print { display: block; color: #1b2733; --border: #d5dce4; --muted: #5d6b7e; --surface-2: #eef2f6; }
+  .rep-print header { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; }
+  .rep-print h1 { font-size: 18px; margin: 0; }
+  .rep-print header p { margin: 2px 0 0; }
+  .rep-wrap { overflow: visible; }
+  .rep-table tr { break-inside: avoid; }
+  .rep-print h3 { break-after: avoid; }
+}

@@ -2,7 +2,7 @@
   "use strict";
 
   const cfg = window.APP_CONFIG;
-  const { SheetsStore, DemoStore, todayIso, defaultTypes, people } = window.IsTakip;
+  const { SheetsStore, DemoStore, todayIso, defaultTypes, people, periodStats } = window.IsTakip;
   const $ = (sel) => document.querySelector(sel);
 
   const state = {
@@ -1499,26 +1499,98 @@
       ["priority", "Öncelik"], ["due", "Tarih"], ["status", "Durum"], ["doneDate", "TamamlanmaTarihi"],
       ["late", "GecikmeGün"], ["subs", "AltİşDurumu"], ["repeat", "Tekrar"], ["note", "Not"], ["link", "Bağlantı"]];
     const today = todayIso();
-    const cell = (v) => {
-      const s = String(v ?? "");
-      return /[;"\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : "") + s.replace(/"/g, '""')}"` : s;
-    };
     const value = (t, k) => {
       if (k === "assigned" || k === "due" || k === "doneDate") return fmtDate(t[k]);
       if (k === "late") return isLate(t) ? daysBetween(t.due, today) : t.done && t.due && t.doneDate > t.due ? daysBetween(t.due, t.doneDate) : "";
       if (k === "subs") { const l = subsOf(t.id); return l.length ? `${l.filter((x) => x.done).length}/${l.length}` : ""; }
       return t[k];
     };
-    // Türkçe Excel ; ayırıcı ve BOM ile UTF-8'i doğru açar
-    const csv = "\ufeff" + [cols.map((c) => c[1]).join(";"), ...rows.map((t) => cols.map(([k]) => cell(value(t, k))).join(";"))].join("\r\n");
+    downloadCsv(`tanitim-is-takibi-${today}.csv`, [cols.map((c) => c[1]), ...rows.map((t) => cols.map(([k]) => value(t, k)))]);
+    toast(`${rows.length} görev CSV olarak indirildi`);
+  }
+
+  // Türkçe Excel ; ayırıcı ve BOM ile UTF-8'i doğru açar
+  function downloadCsv(name, rows) {
+    const cell = (v) => {
+      const s = String(v ?? "");
+      return /[;"\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : "") + s.replace(/"/g, '""')}"` : s;
+    };
+    const csv = "\ufeff" + rows.map((r) => r.map(cell).join(";")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    a.download = `tanitim-is-takibi-${today}.csv`;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast(`${rows.length} görev CSV olarak indirildi`);
+  }
+
+  // ---- Dönem raporu -----------------------------------------------------------------
+
+  function presetRange(kind) {
+    const [y, m] = todayIso().split("-").map(Number);
+    const iso = (yy, mm, d) => new Date(Date.UTC(yy, mm - 1, d)).toISOString().slice(0, 10); // d = 0: önceki ayın son günü
+    if (kind === "last") return [iso(y, m - 1, 1), iso(y, m, 0)];
+    if (kind === "three") return [iso(y, m - 2, 1), iso(y, m + 1, 0)];
+    if (kind === "school") { const s = m >= 9 ? y : y - 1; return [`${s}-09-01`, `${s + 1}-08-31`]; }
+    if (kind === "year") return [`${y}-01-01`, `${y}-12-31`];
+    return [iso(y, m, 1), iso(y, m + 1, 0)];
+  }
+
+  function periodData() {
+    const from = $("#repFrom").value, to = $("#repTo").value;
+    if (!from || !to || from > to) return null;
+    const tasks = state.tasks.map((t) => ({ ...t, direction: hasDir(t.type) ? t.direction : "" }));
+    const s = periodStats(tasks, state.units, from, to, todayIso());
+    const tables = [];
+    if (s.byDir.length) tables.push(["Gelen / Giden", ["Yön", "Toplam iş", "Tamamlanan", "Açık", "Geciken", "Okul", "Öğrenci"],
+      s.byDir.map((x) => [x.direction, x.total, x.done, x.open, x.late, x.schools, x.students])]);
+    tables.push(["İş türüne göre", ["İş türü", "Toplam iş", "Tamamlanan", "Açık", "Geciken", "Okul", "Öğrenci"],
+      s.byType.map((x) => [x.type + (x.direction ? ` · ${x.direction}` : ""), x.total, x.done, x.open, x.late, x.schools, x.students])]);
+    tables.push(["Kişiye göre", ["Kişi", "Toplam iş", "Tamamlanan", "Geç biten", "Açık", "Geciken"],
+      s.byPerson.map((x) => [x.name, x.total, x.done, x.lateDone, x.open, x.late]), s.shared ? "Birden fazla görevlisi olan iş, her görevlinin satırında sayılır." : ""]);
+    if (s.visits.length) tables.push(["Okullar", ["Tarih", "Okul", "İş türü", "Görevli", "Öğrenci"],
+      s.visits.map((v) => [fmtDate(v.date), v.school, [v.type, v.direction].filter(Boolean).join(" · "), v.unit, v.count])]);
+    return { from, to, s, tables, range: `${fmtDate(from)} – ${fmtDate(to)}` };
+  }
+
+  const REP_NOTE = "İşler tarihine (son gün) göre döneme girer, iptal edilenler sayılmaz. Okul ve öğrenci sayıları tamamlanan işlerdendir; aynı okul bir kez, öğrenciler her iş için sayılır.";
+
+  function periodHtml(d) {
+    const s = d.s;
+    const num = (l, v) => `<div><span>${l}</span><b>${v}</b></div>`;
+    const table = ([title, heads, rows, note]) => `<h3>${esc(title)}</h3><div class="rep-wrap"><table class="rep-table"><thead><tr>${heads.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td${typeof c === "number" ? ' class="num"' : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${note ? `<p class="form-help">${esc(note)}</p>` : ""}`;
+    return `<div class="rep-sum">${num("Toplam iş", s.total)}${num("Tamamlanan", s.done)}${num("Açık", s.open)}${num("Geciken", s.late)}${num("Okul", s.schools)}${num("Öğrenci", s.students)}</div>
+      ${s.total ? d.tables.map(table).join("") : `<p class="no-rows">Bu dönemde kayıtlı iş yok.</p>`}
+      <p class="form-help">${REP_NOTE}</p>`;
+  }
+
+  function renderPeriod() {
+    const d = periodData();
+    $("#repBody").innerHTML = d ? periodHtml(d) : `<p class="no-rows">Geçerli bir başlangıç ve bitiş tarihi seçin.</p>`;
+    $("#repCsv").disabled = $("#repPrintBtn").disabled = !d;
+  }
+
+  function openPeriod() {
+    if (!$("#repFrom").value) { $("#repPreset").value = "month"; [$("#repFrom").value, $("#repTo").value] = presetRange("month"); }
+    renderPeriod();
+    $("#repDialog").showModal();
+  }
+
+  function printPeriod() {
+    const d = periodData();
+    $("#repPrint").innerHTML = `<header><img src="icons/amblem.png" alt="" width="52" height="52"><div><h1>Dönem raporu: ${esc(d.range)}</h1><p>Yaşar Üniversitesi Tanıtım Pazarlama Birimi · ${fmtDate(todayIso())}</p></div></header>${periodHtml(d)}`;
+    document.body.classList.add("printing-period");
+    window.print();
+  }
+
+  function csvPeriod() {
+    const d = periodData(), s = d.s;
+    const rows = [["Dönem raporu", d.range], [], ["Toplam iş", s.total], ["Tamamlanan", s.done], ["Açık", s.open], ["Geciken", s.late], ["Okul", s.schools], ["Öğrenci", s.students]];
+    d.tables.forEach(([title, heads, body]) => rows.push([], [title], heads, ...body));
+    downloadCsv(`donem-raporu-${d.from}-${d.to}.csv`, rows);
+    toast("Dönem raporu indirildi");
   }
 
   function printReport() {
@@ -1802,6 +1874,7 @@
       const b = e.target.closest("[data-export]");
       if (!b) return;
       $("#exportMenu").open = false;
+      if (b.dataset.export === "period") openPeriod();
       if (b.dataset.export === "csv") exportCsv();
       if (b.dataset.export === "print") printReport();
       if (b.dataset.export === "link") copyViewLink();
@@ -1809,7 +1882,12 @@
     document.addEventListener("click", (e) => {
       if (!e.target.closest("#exportMenu")) $("#exportMenu").open = false;
     });
-    window.addEventListener("afterprint", () => { document.body.classList.remove("printing"); renderFiltered(); });
+    window.addEventListener("afterprint", () => { document.body.classList.remove("printing", "printing-period"); $("#repPrint").innerHTML = ""; renderFiltered(); });
+    $("#repPreset").addEventListener("change", (e) => { if (e.target.value !== "custom") [$("#repFrom").value, $("#repTo").value] = presetRange(e.target.value); renderPeriod(); });
+    for (const id of ["#repFrom", "#repTo"]) $(id).addEventListener("input", () => { $("#repPreset").value = "custom"; renderPeriod(); });
+    $("#repClose").addEventListener("click", () => $("#repDialog").close());
+    $("#repCsv").addEventListener("click", csvPeriod);
+    $("#repPrintBtn").addEventListener("click", printPeriod);
 
     $("#commentBtn").addEventListener("click", addComment);
     $("#commentInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addComment(); } });
@@ -1880,7 +1958,7 @@
     });
     document.querySelectorAll("dialog[open]").forEach((d) => d.close());
     for (const id of ["#taskBody", "#boardView", "#upcoming", "#unitProgress", "#stats", "#statusChart", "#heroGreeting", "#heroSummary",
-      "#heroRing", "#unitsBody", "#typesBody", "#subsList", "#histList", "#whoList", "#dayView", "#monthView", "#todayBody", "#ganttView", "#userName"]) $(id).innerHTML = "";
+      "#heroRing", "#unitsBody", "#typesBody", "#subsList", "#histList", "#whoList", "#repBody", "#repPrint", "#dayView", "#monthView", "#todayBody", "#ganttView", "#userName"]) $(id).innerHTML = "";
     $("#taskForm").reset();
     $("#search").value = "";
     $("#dirFilter").value = "";
@@ -1955,10 +2033,13 @@
     $("#mailDailyTime").value = m.dailyTime;
     $("#mailReport").checked = m.report;
     $("#mailReportTime").value = m.reportTime;
+    $("#mailMonthly").checked = !!m.monthly;
+    $("#mailMonthlyTime").value = m.monthlyTime || "";
+    document.querySelectorAll("[data-monthly]").forEach((el) => { el.hidden = !("monthly" in m); }); // E-Tablodaki kod eski sürümse yoktur
     const missing = state.unitInfo.filter((u) => !u.email).map((u) => u.name);
     $("#mailNote").textContent = [
       missing.length ? `E-postası olmayanlara gönderilmez: ${missing.join(", ")}. "Ekibi yönet" penceresinden ekleyebilirsiniz.` : "",
-      last.at ? `Son gönderim: ${fmtStamp(last.at)}, ${last.kind === "report" ? "haftalık rapor" : "günlük özet"}, ${last.sent.length} kişi.` : "",
+      last.at ? `Son gönderim: ${fmtStamp(last.at)}, ${{ report: "haftalık rapor", monthly: "aylık rapor" }[last.kind] || "günlük özet"}, ${last.sent.length} kişi.` : "",
       last.failed && last.failed.length ? `Gönderilemedi: ${last.failed.join("; ")}` : ""
     ].filter(Boolean).join(" ");
     formError("#mailError", "");
@@ -1982,7 +2063,8 @@
     mailAction($("#mailForm [type=submit]"), async () => {
       state.mail = await state.store.saveMail({
         daily: $("#mailDaily").checked, dailyTime: $("#mailDailyTime").value,
-        report: $("#mailReport").checked, reportTime: $("#mailReportTime").value
+        report: $("#mailReport").checked, reportTime: $("#mailReportTime").value,
+        ...("monthly" in state.mail ? { monthly: $("#mailMonthly").checked, monthlyTime: $("#mailMonthlyTime").value } : {})
       });
       $("#mailDialog").close();
       return "E-posta ayarları kaydedildi";
@@ -2050,7 +2132,7 @@
     $("#pwForm").addEventListener("submit", submitPassword);
     $("#demoUser").addEventListener("change", (e) => startDemo(e.target.value));
     $("#demoReset").addEventListener("click", () => { state.store.reset(); startDemo(); toast("Örnek veriler sıfırlandı"); });
-    if (cfg.preview) $("#exportMenu").hidden = true;
+    if (cfg.preview) document.querySelectorAll("[data-export=print], [data-export=csv], [data-export=link], #repCsv, #repPrintBtn").forEach((el) => { el.hidden = true; });
     startIdleWatch();
     startAutoRefresh();
     try {

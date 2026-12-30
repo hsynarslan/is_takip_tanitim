@@ -147,6 +147,7 @@
                 Rapor
               </summary>
               <div class="menu-list" role="menu">
+                <button type="button" role="menuitem" data-export="period">Dönem raporu</button>
                 <button type="button" role="menuitem" data-export="print">Yazdır / PDF olarak kaydet</button>
                 <button type="button" role="menuitem" data-export="csv">Listeyi CSV (Excel) indir</button>
                 <button type="button" role="menuitem" data-export="link">Bu görünümün bağlantısını kopyala</button>
@@ -200,6 +201,8 @@
       <p>Yükleniyor…</p>
     </section>
   </main>
+
+  <section id="repPrint" class="rep-print"></section>
 
   <dialog id="taskDialog">
     <form id="taskForm" method="dialog">
@@ -307,6 +310,36 @@
     </form>
   </dialog>
 
+  <dialog id="repDialog" class="rep-dialog" aria-labelledby="repTitle">
+    <div class="dlg">
+      <h2 id="repTitle">Dönem raporu</h2>
+      <div class="rep-range">
+        <label>Dönem
+          <select id="repPreset">
+            <option value="month">Bu ay</option>
+            <option value="last">Geçen ay</option>
+            <option value="three">Son 3 ay</option>
+            <option value="school">Eğitim yılı (Eylül – Ağustos)</option>
+            <option value="year">Bu yıl</option>
+            <option value="custom">Tarih aralığı seç</option>
+          </select>
+        </label>
+        <label>Başlangıç
+          <input id="repFrom" type="date">
+        </label>
+        <label>Bitiş
+          <input id="repTo" type="date">
+        </label>
+      </div>
+      <div id="repBody"></div>
+      <div class="dialog-actions">
+        <button type="button" class="btn ghost" id="repClose">Kapat</button>
+        <button type="button" class="btn" id="repCsv">Excel için indir (CSV)</button>
+        <button type="button" class="btn primary" id="repPrintBtn">Yazdır / PDF</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="mailDialog">
     <form id="mailForm" method="dialog">
       <h2>E-posta ayarları</h2>
@@ -320,11 +353,16 @@
         <label>Haftalık rapor saati
           <input id="mailReportTime" type="time" required>
         </label>
+        <label class="chip-toggle" data-monthly><input id="mailMonthly" type="checkbox"> Ayın 1'inde biten ayın raporu, herkese</label>
+        <label data-monthly>Aylık rapor saati
+          <input id="mailMonthlyTime" type="time">
+        </label>
       </div>
       <p id="mailNote" class="form-help"></p>
       <div class="cal-row">
         <button type="button" class="btn small" data-test="daily">Özeti şimdi bana gönder</button>
         <button type="button" class="btn small" data-test="report">Raporu şimdi bana gönder</button>
+        <button type="button" class="btn small" data-test="monthly" data-monthly>Geçen ayın raporunu bana gönder</button>
       </div>
       <p id="mailError" class="form-error" role="alert" hidden></p>
       <div class="dialog-actions">
@@ -446,6 +484,7 @@
 
   <script src="js/config.js"></script>
   <script src="js/stores.js"></script>
+  <script src="js/report.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
