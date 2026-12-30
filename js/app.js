@@ -210,7 +210,11 @@
 
   // Görevlilerin simgeleri ve adları
   function avatars(t) { const list = people(t.unit); return list.length > 1 ? `<span class="avs">${list.map((u) => avatar(u, true)).join("")}</span>` : avatar(t.unit, true); }
-  function whoHtml(t) { return `<span class="unit-cell">${avatars(t)}<span class="who-names">${people(t.unit).map((u) => `<span>${esc(u)}</span>`).join(", ")}</span></span>`; }
+  function isWholeTeam(unit) { const list = people(unit); return state.units.length > 1 && state.units.every((u) => list.includes(u)); }
+  function whoHtml(t) {
+    const names = isWholeTeam(t.unit) ? "Tüm ekip" : people(t.unit).map((u) => `<span>${esc(u)}</span>`).join(", ");
+    return `<span class="unit-cell" title="${esc(t.unit)}">${avatars(t)}<span class="who-names">${names}</span></span>`;
+  }
 
   function canEdit(t) { return !t.createdBy || t.createdBy === state.me.name || !state.units.includes(t.createdBy); }
   function canWork(t) { return canEdit(t) || isMine(t); }
@@ -433,7 +437,7 @@
         <div class="cal ${calCls}"><div class="m">${MONTHS[+m - 1]}</div><div class="d">${+d}</div></div>
         <div style="min-width:0">
           <div class="up-title">${esc(t.title)}</div>
-          <div class="up-meta">${avatars(t)}<span>${esc(t.unit)}</span>
+          <div class="up-meta">${avatars(t)}<span>${isWholeTeam(t.unit) ? "Tüm ekip" : esc(t.unit)}</span>
             <span class="due-rel ${info.cls}">${info.text}</span></div>
         </div>
       </li>`;
@@ -1383,14 +1387,18 @@
   function renderWho() {
     const input = $("#taskForm").unit, chosen = people(input.value);
     const names = [...state.units, ...chosen.filter((u) => !state.units.includes(u))];
-    $("#whoList").innerHTML = names.map((u) => `<label class="chip-toggle"><input type="checkbox" value="${esc(u)}"${chosen.includes(u) ? " checked" : ""}${input.disabled ? " disabled" : ""}>${avatar(u, true)}${esc(u)}</label>`).join("");
+    const all = state.multi && state.units.length > 1
+      ? `<label class="chip-toggle"><input id="whoAll" type="checkbox"${isWholeTeam(input.value) ? " checked" : ""}${input.disabled ? " disabled" : ""}><b>Ekip (herkes)</b></label>` : "";
+    $("#whoList").innerHTML = all + names.map((u) => `<label class="chip-toggle"><input type="checkbox" value="${esc(u)}"${chosen.includes(u) ? " checked" : ""}${input.disabled ? " disabled" : ""}>${avatar(u, true)}${esc(u)}</label>`).join("");
     $("#whoHint").textContent = !state.multi || input.disabled ? "" : "Birden fazla kişi seçebilirsiniz. Biri tamamlayınca görev herkes için biter.";
   }
 
   function onWhoChange(e) {
-    const boxes = [...$("#whoList").querySelectorAll("input")];
+    const all = $("#whoAll"), boxes = [...$("#whoList").querySelectorAll("input:not(#whoAll)")];
+    if (all && e.target === all) boxes.forEach((b) => { if (state.units.includes(b.value)) b.checked = all.checked; });
     if (!state.multi) boxes.forEach((b) => { b.checked = b === e.target; });
     $("#taskForm").unit.value = boxes.filter((b) => b.checked).map((b) => b.value).join(", ");
+    if (all) all.checked = isWholeTeam($("#taskForm").unit.value);
     updateDoneControls();
     renderDialogSubs();
   }
@@ -1537,7 +1545,7 @@
     const base = state.editingId ? state.tasks.find((t) => t.id === state.editingId) : {};
     const task = { ...base };
     for (const f of FORM_FIELDS) task[f] = form[f].value.trim();
-    if (!task.unit) { toast("En az bir görevli seçin.", true); $("#whoList input").focus(); return; }
+    if (!task.unit) { toast("En az bir görevli seçin.", true); $("#whoList input:not(#whoAll)").focus(); return; }
     if (task.link && !safeLink(task.link)) { toast("Bağlantı http:// ya da https:// ile başlamalı.", true); form.link.focus(); return; }
     if (task.startTime && task.endTime && task.endTime < task.startTime) {
       toast("Bitiş saati başlangıç saatinden önce olamaz.", true); form.endTime.focus(); return;
