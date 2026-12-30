@@ -37,17 +37,19 @@
     return loading;
   }
 
-  // Yazılan her parça bir sözcüğün başında ya da il, ilçe adının içinde (Şanlıurfa için "urfa") geçmeli. Önce adı böyle başlayanlar, eşitlikte İzmir'dekiler gelir.
+  // Yazılan her parça bir sözcüğün başında ya da il, ilçe adının içinde (Şanlıurfa için "urfa") geçmeli. Önce adı böyle başlayanlar, eşitlikte İzmir'dekiler ve kısa adlar gelir.
   function search(text) {
     const q = fold(text), words = q.split(" ").filter(Boolean);
     if (!list || q.length < 2) return { total: 0, rows: [] };
     const out = [];
     for (const r of list) {
       if (!words.every((w) => r.all.includes(" " + w) || (w.length > 2 && r.place.includes(w)))) continue;
-      const score = (r.n.startsWith(" " + q) ? 0 : words.every((w) => r.n.includes(" " + w)) ? 2 : 4) + (r.il === NEAR ? 0 : 1);
+      const own = words.filter((w) => !r.place.includes(w)).join(" "); // il ve ilçe dışında yazılanlar
+      const starts = r.n.startsWith(" " + q) || (own && r.n.startsWith(" " + own));
+      const score = (starts ? 0 : 2) + (r.il === NEAR ? 0 : 1);
       out.push([score, r]);
     }
-    out.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name, "tr"));
+    out.sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length || a[1].name.localeCompare(b[1].name, "tr"));
     return { total: out.length, rows: out.slice(0, LIMIT).map((x) => x[1]) };
   }
 
