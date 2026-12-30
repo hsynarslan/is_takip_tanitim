@@ -50,6 +50,11 @@
         </div>
       </div>
 
+      <nav class="main-nav" id="mainNav" aria-label="Bölümler" hidden>
+        <button type="button" data-page="home">Görevler</button>
+        <button type="button" data-page="report">Raporlar</button>
+      </nav>
+
       <div class="hero-body" id="heroBody" hidden>
         <div class="hero-text">
           <p class="hero-date" id="heroDate"></p>
@@ -96,6 +101,36 @@
           <label for="demoUser">Şu kişi olarak dene</label>
           <select id="demoUser"></select>
           <button type="button" class="btn small" id="demoReset">Örnekleri sıfırla</button>
+        </div>
+      </div>
+      <div id="reportView" class="panel report" hidden>
+        <div class="panel-head toolbar">
+          <div class="toolbar-left"><h2>Raporlar</h2></div>
+          <div class="toolbar-right">
+            <button type="button" class="btn" id="repCsv">Excel için indir (CSV)</button>
+            <button type="button" class="btn primary" id="repPrintBtn">Yazdır / PDF</button>
+          </div>
+        </div>
+        <div class="report-body">
+          <div class="rep-range">
+            <label>Dönem
+              <select id="repPreset">
+                <option value="month">Bu ay</option>
+                <option value="last">Geçen ay</option>
+                <option value="three">Son 3 ay</option>
+                <option value="school">Eğitim yılı (Eylül – Ağustos)</option>
+                <option value="year">Bu yıl</option>
+                <option value="custom">Tarih aralığı seç</option>
+              </select>
+            </label>
+            <label>Başlangıç
+              <input id="repFrom" type="date">
+            </label>
+            <label>Bitiş
+              <input id="repTo" type="date">
+            </label>
+          </div>
+          <div id="repBody"></div>
         </div>
       </div>
       <div class="stats" id="stats"></div>
@@ -147,7 +182,6 @@
                 Rapor
               </summary>
               <div class="menu-list" role="menu">
-                <button type="button" role="menuitem" data-export="period">Dönem raporu</button>
                 <button type="button" role="menuitem" data-export="print">Yazdır / PDF olarak kaydet</button>
                 <button type="button" role="menuitem" data-export="csv">Listeyi CSV (Excel) indir</button>
                 <button type="button" role="menuitem" data-export="link">Bu görünümün bağlantısını kopyala</button>
@@ -308,36 +342,6 @@
         <button type="submit" class="btn primary">Kaydet</button>
       </div>
     </form>
-  </dialog>
-
-  <dialog id="repDialog" class="rep-dialog" aria-labelledby="repTitle">
-    <div class="dlg">
-      <h2 id="repTitle">Dönem raporu</h2>
-      <div class="rep-range">
-        <label>Dönem
-          <select id="repPreset">
-            <option value="month">Bu ay</option>
-            <option value="last">Geçen ay</option>
-            <option value="three">Son 3 ay</option>
-            <option value="school">Eğitim yılı (Eylül – Ağustos)</option>
-            <option value="year">Bu yıl</option>
-            <option value="custom">Tarih aralığı seç</option>
-          </select>
-        </label>
-        <label>Başlangıç
-          <input id="repFrom" type="date">
-        </label>
-        <label>Bitiş
-          <input id="repTo" type="date">
-        </label>
-      </div>
-      <div id="repBody"></div>
-      <div class="dialog-actions">
-        <button type="button" class="btn ghost" id="repClose">Kapat</button>
-        <button type="button" class="btn" id="repCsv">Excel için indir (CSV)</button>
-        <button type="button" class="btn primary" id="repPrintBtn">Yazdır / PDF</button>
-      </div>
-    </div>
   </dialog>
 
   <dialog id="mailDialog">

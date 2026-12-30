@@ -274,7 +274,8 @@
 
   function show(id) {
     for (const s of ["#lockView", "#appView", "#loading"]) $(s).hidden = s !== id;
-    $("#heroBody").hidden = id !== "#appView";
+    $("#mainNav").hidden = id !== "#appView";
+    $("#heroBody").hidden = id !== "#appView" || state.page === "report";
   }
 
   function fillSelect(sel, items, allLabel) {
@@ -814,7 +815,7 @@
     set("ara", $("#search").value.trim());
     set("geciken", $("#overdueOnly").checked ? "1" : "");
     set("gizle", $("#hideDone").checked ? "" : "0"); // tamamlananlar baştan gizlidir
-    set("gorunum", state.view !== "list" ? { board: "pano", gantt: "zaman", day: "gun", month: "takvim" }[state.view] : "");
+    set("gorunum", state.page === "report" ? "rapor" : state.view !== "list" ? { board: "pano", gantt: "zaman", day: "gun", month: "takvim" }[state.view] : "");
     const qs = p.toString();
     const url = location.pathname + (qs ? "?" + qs : "") + location.hash;
     if (url !== location.pathname + location.search + location.hash) {
@@ -870,6 +871,7 @@
     renderStatusChart();
     renderUpcoming();
     renderFiltered();
+    if (state.page === "report") renderPeriod();
   }
 
   // ---- Veri işlemleri ---------------------------------------------------------
@@ -1551,7 +1553,9 @@
       s.byPerson.map((x) => [x.name, x.total, x.done, x.lateDone, x.open, x.late]), s.shared ? "Birden fazla görevlisi olan iş, her görevlinin satırında sayılır." : ""]);
     if (s.visits.length) tables.push(["Okullar", ["Tarih", "Okul", "İş türü", "Görevli", "Öğrenci"],
       s.visits.map((v) => [fmtDate(v.date), v.school, [v.type, v.direction].filter(Boolean).join(" · "), v.unit, v.count])]);
-    return { from, to, s, tables, range: `${fmtDate(from)} – ${fmtDate(to)}` };
+    const buckets = periodBuckets(from, to).map((b) => ({ ...b, s: periodStats(tasks, state.units, b.from, b.to, todayIso()) }));
+    const days = daysBetween(from, to), bucketName = days <= 62 ? "Haftalara" : days <= 731 ? "Aylara" : "Yıllara";
+    return { from, to, s, tables, buckets, bucketName, range: `${fmtDate(from)} – ${fmtDate(to)}` };
   }
 
   const REP_NOTE = "İşler tarihine (son gün) göre döneme girer, iptal edilenler sayılmaz. Okul ve öğrenci sayıları tamamlanan işlerdendir; aynı okul bir kez, öğrenciler her iş için sayılır.";
@@ -1562,7 +1566,7 @@
     const table = ([title, heads, rows, note]) => `<h3>${esc(title)}</h3><div class="rep-wrap"><table class="rep-table"><thead><tr>${heads.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
       <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td${typeof c === "number" ? ' class="num"' : ""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${note ? `<p class="form-help">${esc(note)}</p>` : ""}`;
     return `<div class="rep-sum">${num("Toplam iş", s.total)}${num("Tamamlanan", s.done)}${num("Açık", s.open)}${num("Geciken", s.late)}${num("Okul", s.schools)}${num("Öğrenci", s.students)}</div>
-      ${s.total ? d.tables.map(table).join("") : `<p class="no-rows">Bu dönemde kayıtlı iş yok.</p>`}
+      ${s.total ? periodCharts(d) + d.tables.map(table).join("") : `<p class="no-rows">Bu dönemde kayıtlı iş yok.</p>`}
       <p class="form-help">${REP_NOTE}</p>`;
   }
 
@@ -1572,10 +1576,64 @@
     $("#repCsv").disabled = $("#repPrintBtn").disabled = !d;
   }
 
-  function openPeriod() {
-    if (!$("#repFrom").value) { $("#repPreset").value = "month"; [$("#repFrom").value, $("#repTo").value] = presetRange("month"); }
-    renderPeriod();
-    $("#repDialog").showModal();
+  // Sayfa bölümleri: "home" görevler, "report" raporlar
+  function setPage(page) {
+    state.page = page === "report" ? "report" : "home";
+    const report = state.page === "report";
+    document.body.classList.toggle("is-report", report);
+    $("#reportView").hidden = !report;
+    $("#heroBody").hidden = report || $("#appView").hidden;
+    document.querySelectorAll("#mainNav [data-page]").forEach((b) => {
+      if (b.dataset.page === state.page) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    if (report && !$("#repFrom").value) { $("#repPreset").value = "school"; [$("#repFrom").value, $("#repTo").value] = presetRange("school"); }
+    if (report) renderPeriod();
+  }
+
+  // Kısa aralıkta hafta hafta, uzun aralıkta ay ay (iki yılı aşarsa yıl yıl) böler
+  function periodBuckets(from, to) {
+    const out = [], days = daysBetween(from, to);
+    const add = (a, b, label) => out.push({ from: a < from ? from : a, to: b > to ? to : b, label });
+    if (days <= 62) {
+      let a = addDays(from, -((new Date(from + "T00:00:00Z").getUTCDay() + 6) % 7));
+      for (; a <= to; a = addDays(a, 7)) { const s = a < from ? from : a; add(a, addDays(a, 6), `${+s.slice(8)} ${MONTHS[+s.slice(5, 7) - 1]}`); }
+    } else if (days <= 731) {
+      let [y, m] = from.split("-").map(Number);
+      for (;;) {
+        const a = `${y}-${String(m).padStart(2, "0")}-01`;
+        if (a > to) break;
+        add(a, new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10), MONTHS[m - 1] + (m === 1 || !out.length ? ` ${y}` : ""));
+        if (++m > 12) { m = 1; y++; }
+      }
+    } else for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) add(`${y}-01-01`, `${y}-12-31`, String(y));
+    return out;
+  }
+
+  const REP_PARTS = [["done", "Tamamlanan"], ["wait", "Açık (gecikmemiş)"], ["late", "Geciken"]];
+
+  function periodCharts(d) {
+    const parts = (x) => ({ done: x.done, wait: x.open - x.late, late: x.late });
+    const tip = (name, x) => esc(`<b>${esc(name)}</b><br>` + REP_PARTS.map(([k, l]) => `${l}: ${parts(x)[k]}`).join("<br>"));
+    const legend = `<div class="rep-legend">${REP_PARTS.map(([k, l]) => `<span><i class="p-${k}"></i>${l}</span>`).join("")}</div>`;
+    const segs = (x) => REP_PARTS.filter(([k]) => parts(x)[k]).map(([k]) => `<i class="p-${k}" style="flex:${parts(x)[k]}"></i>`).join("");
+    const buckets = d.buckets, unit = d.bucketName;
+    const cols = (max, value, inner, tipOf) => `<div class="rep-cols" style="--n:${buckets.length}">${buckets.map((b) => {
+      const v = value(b.s);
+      return `<div class="rep-col" data-tip="${tipOf(b)}"><div class="rep-plot"><b>${v || ""}</b><div class="rep-stack" style="height:${v ? Math.max(3, (v / max) * 82) : 0}%">${inner(b.s)}</div></div><span>${esc(b.label)}</span></div>`;
+    }).join("")}</div>`;
+    const bars = (rows) => {
+      const max = Math.max(1, ...rows.map((r) => r.x.total));
+      return `<div class="rep-bars">${rows.map((r) => `<div class="rep-bar" data-tip="${tip(r.name, r.x)}"><span>${esc(r.name)}</span><div><div class="rep-line" style="width:${(r.x.total / max) * 100}%">${segs(r.x)}</div><b>${r.x.total}</b></div></div>`).join("")}</div>`;
+    };
+    const fig = (title, body, wide) => `<figure class="rep-fig${wide ? " wide" : ""}"><figcaption>${title}</figcaption>${body}</figure>`;
+    const maxT = Math.max(1, ...buckets.map((b) => b.s.total)), maxS = Math.max(1, ...buckets.map((b) => b.s.students));
+    return `<div class="rep-charts">
+      ${fig(`${unit} göre işler`, legend + `<div class="rep-scroll">${cols(maxT, (s) => s.total, segs, (b) => tip(b.label, b.s))}</div>`, true)}
+      ${fig("İş türüne göre işler", legend + bars(d.s.byType.map((x) => ({ name: x.type + (x.direction ? ` · ${x.direction}` : ""), x }))))}
+      ${fig("Kişiye göre işler", legend + bars(d.s.byPerson.map((x) => ({ name: x.name, x }))))}
+      ${d.s.students ? fig(`${unit} göre öğrenci sayısı`, `<div class="rep-scroll">${cols(maxS, (s) => s.students, () => '<i class="p-students" style="flex:1"></i>',
+        (b) => esc(`<b>${esc(b.label)}</b><br>${b.s.students} öğrenci, ${b.s.schools} okul`))}</div>`, true) : ""}
+    </div>`;
   }
 
   function printPeriod() {
@@ -1874,7 +1932,6 @@
       const b = e.target.closest("[data-export]");
       if (!b) return;
       $("#exportMenu").open = false;
-      if (b.dataset.export === "period") openPeriod();
       if (b.dataset.export === "csv") exportCsv();
       if (b.dataset.export === "print") printReport();
       if (b.dataset.export === "link") copyViewLink();
@@ -1885,7 +1942,7 @@
     window.addEventListener("afterprint", () => { document.body.classList.remove("printing", "printing-period"); $("#repPrint").innerHTML = ""; renderFiltered(); });
     $("#repPreset").addEventListener("change", (e) => { if (e.target.value !== "custom") [$("#repFrom").value, $("#repTo").value] = presetRange(e.target.value); renderPeriod(); });
     for (const id of ["#repFrom", "#repTo"]) $(id).addEventListener("input", () => { $("#repPreset").value = "custom"; renderPeriod(); });
-    $("#repClose").addEventListener("click", () => $("#repDialog").close());
+    $("#mainNav").addEventListener("click", (e) => { const b = e.target.closest("[data-page]"); if (b) { setPage(b.dataset.page); syncUrl(); } });
     $("#repCsv").addEventListener("click", csvPeriod);
     $("#repPrintBtn").addEventListener("click", printPeriod);
 
@@ -1965,6 +2022,8 @@
     $("#hideDone").checked = true;
     for (const id of ["#todayBtn", "#refreshBtn", "#lockBtn", "#pwBtn", "#mailBtn"]) $(id).hidden = true;
     $("#lockPw").value = "";
+    setPage("home");
+    $("#repFrom").value = $("#repTo").value = "";
     formError("#lockError", message);
     setBadge("Giriş gerekli", "demo");
     show("#lockView");
@@ -2144,6 +2203,7 @@
     state.urlFilters = readUrlFilters();
     const fromUrl = { pano: "board", zaman: "gantt", gun: "day", takvim: "month" }[state.urlFilters.view];
     if (fromUrl) setView(fromUrl);
+    setPage(state.urlFilters.view === "rapor" ? "report" : "home");
     if (!cfg.sheetsUrl) { startDemo(); return; }
     const session = readSession();
     if (session) connect(session); else showLock("");
