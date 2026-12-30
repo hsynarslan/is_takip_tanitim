@@ -1019,6 +1019,7 @@ dialog input:disabled, dialog select:disabled, dialog textarea:disabled { backgr
 .rep-table td.num { font-variant-numeric: tabular-nums; }
 .rep-print { display: none; }
 @media (max-width: 720px) {
+  .rep-dialog { width: 100%; }
   .rep-range { grid-template-columns: 1fr 1fr; }
   .rep-range label:first-child { grid-column: 1 / -1; }
   .rep-sum { grid-template-columns: repeat(3, 1fr); }
