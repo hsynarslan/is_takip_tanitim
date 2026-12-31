@@ -1412,6 +1412,7 @@
     const m = saved.mailed;
     delete saved.mailed;
     if (!m) return { text: "", bad: false };
+    if (m.closed) return { text: ". Görev kapalı olduğu için e-posta gitmedi", bad: false };
     return {
       bad: !!(m.missing.length || m.failed.length),
       text: [m.sent.length ? `. E-posta gitti: ${m.sent.join(", ")}` : "",
@@ -2126,6 +2127,7 @@
     document.querySelectorAll("[data-monthly]").forEach((el) => { el.hidden = !("monthly" in m); }); // E-Tablodaki kod eski sürümse yoktur
     const missing = state.unitInfo.filter((u) => !u.email).map((u) => u.name);
     $("#mailNote").textContent = [
+      "assign" in m ? "" : "Görev atanınca e-posta gitmez: E-Tablodaki Kod.gs eski sürüm. Yeni kodu yapıştırıp Dağıtımları yönet penceresinden Yeni sürüm olarak dağıtın.",
       missing.length ? `E-postası olmayanlara gönderilmez: ${missing.join(", ")}. "Ekibi yönet" penceresinden ekleyebilirsiniz.` : "",
       last.at ? `Son gönderim: ${fmtStamp(last.at)}, ${{ report: "haftalık rapor", monthly: "aylık rapor" }[last.kind] || "günlük özet"}, ${last.sent.length} kişi.` : "",
       last.failed && last.failed.length ? `Gönderilemedi: ${last.failed.join("; ")}` : ""

@@ -316,7 +316,7 @@ function doPost(e) {
     if (body.action === "add" || body.action === "update") {
       const added = body.action === "add" ? people_(out.task.unit) : out.task.added;
       delete out.task.added;
-      out.mailed = assignMails_(out.task, added, actor, body.action === "add");
+      out.mailed = assignMails_(out.task, added, actor);
     }
     return out;
   });
@@ -790,8 +790,6 @@ function updateTask_(task, base, actor) {
     .map((f) => FIELD_LABELS[f] + ": " + (old[f] || "—") + " → " + (saved[f] || "—"));
   if (changes.length) log_(actor, task.id, old.done !== saved.done ? (saved.done ? "Tamamlandı" : "Yeniden açıldı") : "Güncellendi", changes.join("; "));
 
-  saved.added = people_(saved.unit).filter((p) => !has_(old.unit, p));
-
   // Tekrar eden görev bitince sonraki dönemin görevi açılır
   if (!old.done && saved.done && saved.repeat) {
     const due = shiftByRepeat_(saved.due || saved.doneDate, saved.repeat);
@@ -802,6 +800,7 @@ function updateTask_(task, base, actor) {
       }), actor, saved.createdBy);
     }
   }
+  saved.added = people_(saved.unit).filter((p) => !has_(old.unit, p));
   return saved;
 }
 
@@ -1270,12 +1269,10 @@ function calendarMail_(id, me) {
 
 // Görev atanınca görevlilere hemen giden e-posta. Kendi kendine açılan tek kişilik görevde gitmez.
 // Sonuç sayfada gösterilir: kime gitti, kimin adresi eksik, neden gönderilemedi.
-function assignMails_(t, names, actor, isNew) {
-  const on = mailSettings_().assign;
-  const alone = isNew ? people_(t.unit).every((p) => p === actor) : false;
-  const to = isNew ? (alone ? [] : names) : names.filter((p) => p !== actor);
-  if (!on || !to.length || !isOpen_(t)) return null;
+function assignMails_(t, to, actor) {
+  if (!mailSettings_().assign || !to.length || people_(t.unit).every((p) => p === actor)) return null;
   const out = { sent: [], missing: [], failed: [], error: "" };
+  if (!isOpen_(t)) return Object.assign(out, { closed: true });
   const units = readUnits_();
   const row = (k, v) => v ? "<tr><td style=\"padding:4px 14px 4px 0;color:#5d6b7e;vertical-align:top\">" + k + "</td><td style=\"padding:4px 0\">" + escHtml_(v) + "</td></tr>" : "";
   let mail = null;
