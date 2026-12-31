@@ -1374,7 +1374,13 @@
     updateDoneControls();
     form.querySelector("[type=submit]").hidden = !work;
     form.querySelector("[data-action=cancel]").textContent = work ? "Vazgeç" : "Kapat";
-    $("#calRow").hidden = !task || !state.mail || !task.due;
+    // Tarihli kayıtlı görevde düğme, yeni ya da tarihsiz görevde "kaydedince ekle" kutusu
+    const calNow = !!(task && task.due), oldServer = cfg.sheetsUrl && !state.mail;
+    $("#calRow").hidden = !oldServer && (!state.mail || (!calNow && !work));
+    $("#calBtn").hidden = !!oldServer || !calNow;
+    $("#calLater").hidden = !!oldServer || calNow;
+    $("#calCheck").checked = false;
+    $("#calHint").textContent = oldServer ? "Outlook takvimine ekleme kapalı: E-Tablodaki Kod.gs eski sürüm." : "Kayıtlı e-postanıza takvim dosyası gönderilir.";
     resetDeleteBtn();
     $("#deleteTaskBtn").hidden = !task || !mine;
     $("#creatorNote").hidden = !t.createdBy;
@@ -1411,6 +1417,7 @@
   function mailedNote(saved) {
     const m = saved.mailed;
     delete saved.mailed;
+    state.mailedMe = !!m && m.sent.includes(state.me.name);
     if (!m) return { text: "", bad: false };
     if (m.closed) return { text: ". Görev kapalı olduğu için e-posta gitmedi", bad: false };
     return {
@@ -1707,6 +1714,8 @@
     if (task.startTime && task.endTime && task.endTime < task.startTime) {
       toast("Bitiş saati başlangıç saatinden önce olamaz.", true); form.endTime.focus(); return;
     }
+    const toCalendar = $("#calCheck").checked;
+    if (toCalendar && !task.due && !task.startTime && !task.endTime) { toast("Outlook takvimine eklemek için tarih girin.", true); form.due.focus(); return; }
     // Saat girilip tarih boş bırakıldıysa iş bugüne planlanmış sayılır
     if ((task.startTime || task.endTime) && !task.due) task.due = todayIso();
     const final = withStatus(task, task.status);
@@ -1719,6 +1728,12 @@
       for (const sub of state.pendingSubs) await addSubFor(saved.id, canDone(saved) ? sub : { ...sub, done: false });
       state.expanded.add(saved.id);
       renderFiltered();
+    }
+    // Atama e-postası bana da gittiyse takvim dosyası zaten ekindedir
+    if (saved && toCalendar && !state.mailedMe) {
+      const note = $("#toast").textContent;
+      try { toast(`${note}. Takvim e-postası gönderildi: ${await state.store.calendarMail(saved.id)}`); }
+      catch (e) { if (!sessionEnded(e)) toast(`${note}. Takvime eklenemedi: ${e.message || e}`, true); }
     }
     btn.disabled = false;
     if (saved) $("#taskDialog").close();
